@@ -378,11 +378,34 @@
       .form-grid { grid-template-columns: 1fr 1fr; }
       .stats-row { grid-template-columns: 1fr 1fr; }
       h1 { font-size: 1.4rem; }
+      #mountain-map { height: 380px; }
+      .table-header { flex-direction: column; align-items: flex-start; gap: 10px; }
+      .table-header .btn-excel { width: 100%; justify-content: center; }
+      /* 모바일 테이블: 덜 중요한 열 숨김 */
+      table th:nth-child(4),
+      table td:nth-child(4),
+      table th:nth-child(7),
+      table td:nth-child(7) { display: none; }
     }
 
     @media (max-width: 480px) {
+      body { padding: 12px; }
       .form-grid { grid-template-columns: 1fr; }
       .stats-row { grid-template-columns: 1fr 1fr; }
+      .stat-box .num { font-size: 1.5rem; }
+      #mountain-map { height: 300px; }
+      .card { padding: 18px; }
+      .btn-row { flex-direction: column; }
+      .btn-row button { width: 100%; }
+      /* 시간 입력 줄바꿈 허용 */
+      #f-time-h, #f-time-m { width: 52px !important; }
+      /* 사진 미리보기 크기 조정 */
+      #photo-preview img { width: 70px; height: 70px; }
+      /* 추가 열 숨김 */
+      table th:nth-child(5),
+      table td:nth-child(5) { display: none; }
+      thead th { padding: 10px 6px; font-size: 0.8rem; }
+      tbody td { padding: 8px 6px; font-size: 0.82rem; }
     }
   </style>
 </head>
