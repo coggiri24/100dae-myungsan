@@ -1,0 +1,963 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>100대 명산 인증</title>
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.2/package/dist/xlsx.full.min.js"></script>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <style>
+    #mountain-map { height: 560px; border-radius: 8px; z-index: 0; }
+    .leaflet-popup-content b { color: #2d5a27; }
+    /* 마커 래퍼 */
+    .mt-marker {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      transform: translate(-50%, -50%);
+      pointer-events: none;
+    }
+    .mt-dot {
+      width: 13px;
+      height: 13px;
+      border-radius: 50%;
+      border: 1.5px solid;
+      flex-shrink: 0;
+      pointer-events: all;
+      cursor: pointer;
+    }
+    .mt-marker.done .mt-dot  { background: #2d7a2d; border-color: #1a4a1a; }
+    .mt-marker.todo .mt-dot  { background: #b0b0b0; border-color: #808080; }
+    .mt-label {
+      margin-top: 2px;
+      font-size: 10px;
+      font-family: 'Malgun Gothic', sans-serif;
+      font-weight: 700;
+      white-space: nowrap;
+      text-shadow: -1px -1px 0 #fff, 1px -1px 0 #fff,
+                   -1px  1px 0 #fff, 1px  1px 0 #fff;
+      pointer-events: all;
+      cursor: pointer;
+    }
+    .mt-marker.done .mt-label { color: #1a5a1a; }
+    .mt-marker.todo .mt-label { color: #555; }
+  </style>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Malgun Gothic', '맑은 고딕', sans-serif;
+      background: linear-gradient(135deg, #1a3a1a 0%, #2d5a27 50%, #1a3a1a 100%);
+      min-height: 100vh;
+      padding: 20px;
+    }
+
+    h1 {
+      text-align: center;
+      color: #fff;
+      font-size: 2rem;
+      margin-bottom: 8px;
+      text-shadow: 0 2px 4px rgba(0,0,0,0.5);
+      letter-spacing: 2px;
+    }
+
+    .subtitle {
+      text-align: center;
+      color: #a8d5a2;
+      font-size: 0.9rem;
+      margin-bottom: 24px;
+    }
+
+    .card {
+      background: #fff;
+      border-radius: 12px;
+      padding: 28px;
+      margin-bottom: 24px;
+      box-shadow: 0 4px 20px rgba(0,0,0,0.3);
+    }
+
+    .card h2 {
+      color: #2d5a27;
+      font-size: 1.1rem;
+      margin-bottom: 20px;
+      padding-bottom: 10px;
+      border-bottom: 2px solid #e8f5e9;
+    }
+
+    .form-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 16px;
+    }
+
+    .form-group {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .form-group.full-width {
+      grid-column: 1 / -1;
+    }
+
+    .form-group label {
+      font-size: 0.85rem;
+      font-weight: 600;
+      color: #555;
+    }
+
+    .form-group label span {
+      color: #e53935;
+      margin-left: 2px;
+    }
+
+    .form-group input,
+    .form-group select {
+      border: 1.5px solid #ccc;
+      border-radius: 8px;
+      padding: 10px 12px;
+      font-size: 0.95rem;
+      font-family: inherit;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+
+    .form-group input:focus,
+    .form-group select:focus {
+      border-color: #4caf50;
+      box-shadow: 0 0 0 3px rgba(76,175,80,0.15);
+    }
+
+    /* 사진 업로드 */
+    .photo-upload-area {
+      border: 2px dashed #aaa;
+      border-radius: 10px;
+      padding: 20px;
+      text-align: center;
+      cursor: pointer;
+      transition: background 0.2s, border-color 0.2s;
+      position: relative;
+      background: #fafafa;
+    }
+
+    .photo-upload-area:hover {
+      background: #f0faf0;
+      border-color: #4caf50;
+    }
+
+    .photo-upload-area input[type="file"] {
+      position: absolute;
+      inset: 0;
+      opacity: 0;
+      cursor: pointer;
+      width: 100%;
+      height: 100%;
+    }
+
+    .photo-upload-area .upload-icon {
+      font-size: 2rem;
+      margin-bottom: 8px;
+      color: #888;
+    }
+
+    .photo-upload-area p {
+      color: #888;
+      font-size: 0.85rem;
+    }
+
+    #photo-preview {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 12px;
+    }
+
+    #photo-preview img {
+      width: 90px;
+      height: 90px;
+      object-fit: cover;
+      border-radius: 8px;
+      border: 2px solid #ddd;
+    }
+
+    .btn-row {
+      display: flex;
+      gap: 12px;
+      margin-top: 20px;
+      justify-content: flex-end;
+    }
+
+    button {
+      border: none;
+      border-radius: 8px;
+      padding: 12px 28px;
+      font-size: 0.95rem;
+      font-family: inherit;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.2s, transform 0.1s;
+    }
+
+    button:active { transform: scale(0.97); }
+
+    .btn-primary {
+      background: #2d5a27;
+      color: #fff;
+    }
+
+    .btn-primary:hover { background: #3d7a37; }
+
+    .btn-reset {
+      background: #e0e0e0;
+      color: #555;
+    }
+
+    .btn-reset:hover { background: #ccc; }
+
+    .btn-excel {
+      background: #1b6b2f;
+      color: #fff;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .btn-excel:hover { background: #256b35; }
+
+    /* 통계 */
+    .stats-row {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 16px;
+      margin-bottom: 24px;
+    }
+
+    .stat-box {
+      background: #fff;
+      border-radius: 12px;
+      padding: 18px;
+      text-align: center;
+      box-shadow: 0 2px 10px rgba(0,0,0,0.2);
+    }
+
+    .stat-box .num {
+      font-size: 2rem;
+      font-weight: 700;
+      color: #2d5a27;
+    }
+
+    .stat-box .label {
+      font-size: 0.8rem;
+      color: #888;
+      margin-top: 4px;
+    }
+
+    /* 테이블 */
+    .table-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 14px;
+    }
+
+    .table-wrapper {
+      overflow-x: auto;
+      border-radius: 8px;
+      border: 1px solid #e0e0e0;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.88rem;
+    }
+
+    thead tr {
+      background: #2d5a27;
+      color: #fff;
+    }
+
+    thead th {
+      padding: 12px 10px;
+      text-align: center;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+
+    tbody tr {
+      border-bottom: 1px solid #f0f0f0;
+      transition: background 0.15s;
+    }
+
+    tbody tr:hover { background: #f0faf0; }
+    tbody tr:last-child { border-bottom: none; }
+
+    tbody td {
+      padding: 10px 10px;
+      text-align: center;
+      vertical-align: middle;
+      white-space: nowrap;
+    }
+
+    tbody td.td-photo img {
+      width: 52px;
+      height: 52px;
+      object-fit: cover;
+      border-radius: 6px;
+      cursor: pointer;
+      border: 1.5px solid #ddd;
+      transition: transform 0.2s;
+    }
+
+    tbody td.td-photo img:hover { transform: scale(1.1); }
+
+    .no-photo {
+      color: #bbb;
+      font-size: 0.8rem;
+    }
+
+    .btn-delete {
+      background: #ffebee;
+      color: #c62828;
+      padding: 5px 12px;
+      font-size: 0.8rem;
+      border-radius: 6px;
+    }
+
+    .btn-delete:hover { background: #ffcdd2; }
+
+    .empty-msg {
+      text-align: center;
+      padding: 40px;
+      color: #bbb;
+      font-size: 0.95rem;
+    }
+
+    /* 라이트박스 */
+    .lightbox {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.85);
+      z-index: 1000;
+      justify-content: center;
+      align-items: center;
+    }
+
+    .lightbox.active { display: flex; }
+
+    .lightbox img {
+      max-width: 90vw;
+      max-height: 90vh;
+      border-radius: 10px;
+      box-shadow: 0 8px 40px rgba(0,0,0,0.6);
+    }
+
+    .lightbox-close {
+      position: absolute;
+      top: 20px;
+      right: 28px;
+      color: #fff;
+      font-size: 2.5rem;
+      cursor: pointer;
+      line-height: 1;
+    }
+
+    .badge {
+      display: inline-block;
+      background: #e8f5e9;
+      color: #2d5a27;
+      border-radius: 20px;
+      padding: 2px 10px;
+      font-size: 0.78rem;
+      font-weight: 600;
+    }
+
+    @media (max-width: 768px) {
+      .form-grid { grid-template-columns: 1fr 1fr; }
+      .stats-row { grid-template-columns: 1fr 1fr; }
+      h1 { font-size: 1.4rem; }
+    }
+
+    @media (max-width: 480px) {
+      .form-grid { grid-template-columns: 1fr; }
+      .stats-row { grid-template-columns: 1fr 1fr; }
+    }
+  </style>
+</head>
+<body>
+
+  <h1>⛰️ 100대 명산 인증</h1>
+  <p class="subtitle">산행 기록을 남기고 엑셀로 내보내세요</p>
+
+  <!-- 통계 -->
+  <div class="stats-row">
+    <div class="stat-box">
+      <div class="num" id="stat-count">0</div>
+      <div class="label">인증 완료</div>
+    </div>
+    <div class="stat-box">
+      <div class="num" id="stat-remaining">100</div>
+      <div class="label">남은 산</div>
+    </div>
+    <div class="stat-box">
+      <div class="num" id="stat-distance">0</div>
+      <div class="label">총 거리 (km)</div>
+    </div>
+    <div class="stat-box">
+      <div class="num" id="stat-time">0</div>
+      <div class="label">총 시간 (h)</div>
+    </div>
+  </div>
+
+  <!-- 지도 -->
+  <div class="card">
+    <h2>🗺️ 100대 명산 지도</h2>
+    <div id="mountain-map"></div>
+    <div style="display:flex;gap:20px;margin-top:12px;font-size:0.85rem;color:#555;">
+      <span><svg width="12" height="12"><circle cx="6" cy="6" r="6" fill="#2d7a2d"/></svg> 인증 완료</span>
+      <span><svg width="12" height="12"><circle cx="6" cy="6" r="6" fill="#aaa"/></svg> 미인증</span>
+    </div>
+  </div>
+
+  <!-- 입력 폼 -->
+  <div class="card">
+    <h2>📝 산행 기록 입력</h2>
+    <div class="form-grid">
+      <div class="form-group">
+        <label>일자 <span>*</span></label>
+        <input type="date" id="f-date" />
+      </div>
+      <div class="form-group">
+        <label>산 이름 <span>*</span></label>
+        <input type="text" id="f-mountain" list="mountain-list" placeholder="산 이름 검색 또는 선택" autocomplete="off" />
+        <datalist id="mountain-list">
+          <option value="가리산 (1,051m) - 강원 춘천·홍천">
+          <option value="가리왕산 (1,561m) - 강원 정선·평창">
+          <option value="가야산 (1,430m) - 경남·경북">
+          <option value="가지산 (1,240m) - 경북·울산">
+          <option value="감악산 (675m) - 경기 파주·연천">
+          <option value="강천산 (584m) - 전북 순창·전남 담양">
+          <option value="계룡산 (845m) - 충남">
+          <option value="계방산 (1,577m) - 강원 평창·홍천">
+          <option value="공작산 (887m) - 강원 홍천">
+          <option value="관악산 (629m) - 서울·경기">
+          <option value="구병산 (876m) - 충북 보은">
+          <option value="금산 (705m) - 경남 남해">
+          <option value="금수산 (1,016m) - 충북 제천">
+          <option value="금오산 (976m) - 경북 구미·김천">
+          <option value="금정산 (801m) - 부산">
+          <option value="기백산 (1,331m) - 경남 함양·거창">
+          <option value="내연산 (710m) - 경북 포항">
+          <option value="내장산 (763m) - 전북 정읍">
+          <option value="노고단 (1,507m) - 전남 구례">
+          <option value="대둔산 (878m) - 충남·전북">
+          <option value="대야산 (931m) - 충북·경북 문경">
+          <option value="덕숭산 (495m) - 충남 예산">
+          <option value="덕유산 (1,614m) - 전북·경남">
+          <option value="덕항산 (1,071m) - 강원 삼척·태백">
+          <option value="도봉산 (740m) - 서울·경기">
+          <option value="도락산 (964m) - 충북 단양">
+          <option value="두륜산 (703m) - 전남 해남">
+          <option value="두타산 (1,353m) - 강원 동해·삼척">
+          <option value="마니산 (469m) - 인천 강화">
+          <option value="마이산 (686m) - 전북 진안">
+          <option value="명성산 (922m) - 강원 철원·경기 포천">
+          <option value="모악산 (794m) - 전북 김제·완주">
+          <option value="무등산 (1,187m) - 광주·전남">
+          <option value="무학산 (762m) - 경남 창원">
+          <option value="미륵산 (461m) - 경남 통영">
+          <option value="민주지산 (1,242m) - 충북·전북·경북">
+          <option value="방태산 (1,444m) - 강원 인제">
+          <option value="백덕산 (1,350m) - 강원 영월·평창">
+          <option value="백운산 (1,222m) - 전남 광양">
+          <option value="백운산 (904m) - 경기 포천">
+          <option value="변산 (509m) - 전북 부안">
+          <option value="북한산 (836m) - 서울·경기">
+          <option value="비슬산 (1,084m) - 대구·경북">
+          <option value="사량도지리산 (398m) - 경남 통영">
+          <option value="삼악산 (654m) - 강원 춘천">
+          <option value="서대산 (904m) - 충남 금산">
+          <option value="선운산 (336m) - 전북 고창">
+          <option value="설악산 (1,708m) - 강원">
+          <option value="소백산 (1,440m) - 충북·경북">
+          <option value="소요산 (587m) - 경기 동두천">
+          <option value="속리산 (1,057m) - 충북·경북">
+          <option value="수락산 (638m) - 서울·경기">
+          <option value="신불산 (1,159m) - 울산 울주">
+          <option value="연화산 (528m) - 경남 고성">
+          <option value="오대산 (1,563m) - 강원 평창·홍천">
+          <option value="용문산 (1,157m) - 경기 양평">
+          <option value="운문산 (1,188m) - 경북 청도·울산">
+          <option value="운악산 (935m) - 경기 가평·포천">
+          <option value="월악산 (1,097m) - 충북 제천·충주">
+          <option value="월출산 (809m) - 전남 영암·강진">
+          <option value="유명산 (862m) - 경기 가평·양평">
+          <option value="응봉산 (999m) - 강원 삼척·경북 봉화">
+          <option value="일월산 (1,219m) - 경북 영양">
+          <option value="장안산 (1,237m) - 전북 장수">
+          <option value="재약산 (1,119m) - 경남 밀양·울산">
+          <option value="적상산 (1,034m) - 전북 무주">
+          <option value="지리산 (1,915m) - 전남·전북·경남">
+          <option value="천관산 (723m) - 전남 장흥">
+          <option value="천마산 (812m) - 경기 남양주">
+          <option value="천성산 (922m) - 경남 양산">
+          <option value="청계산 (618m) - 경기 성남·과천">
+          <option value="청량산 (870m) - 경북 봉화·안동">
+          <option value="치악산 (1,282m) - 강원 원주·횡성">
+          <option value="태백산 (1,567m) - 강원 태백·경북 봉화">
+          <option value="팔공산 (1,193m) - 대구·경북">
+          <option value="팔봉산 (302m) - 강원 홍천">
+          <option value="한라산 (1,950m) - 제주">
+          <option value="황악산 (1,111m) - 경북 김천·충북 영동">
+          <option value="황장산 (1,077m) - 경북 문경">
+          <option value="희양산 (999m) - 경북 문경·충북 괴산">
+          <option value="조령산 (1,017m) - 충북 괴산·경북 문경">
+          <option value="주왕산 (720m) - 경북 청송">
+          <option value="주흘산 (1,106m) - 경북 문경">
+          <option value="칠갑산 (561m) - 충남 청양">
+          <option value="화왕산 (757m) - 경남 창녕">
+          <option value="오봉산 (779m) - 강원 화천">
+          <option value="용화산 (878m) - 강원 춘천·화천">
+          <option value="태화산 (1,027m) - 강원 영월·충북 단양">
+          <option value="청옥산 (1,403m) - 강원 동해·삼척">
+          <option value="함백산 (1,573m) - 강원 태백·정선">
+          <option value="조계산 (884m) - 전남 순천">
+          <option value="팔영산 (608m) - 전남 고흥">
+          <option value="유달산 (228m) - 전남 목포">
+          <option value="광덕산 (1,046m) - 강원 화천·경기 포천">
+          <option value="삼봉산 (1,187m) - 경남 함양">
+          <option value="선달산 (1,236m) - 강원 영월·경북 봉화">
+          <option value="천황산 (1,189m) - 경남 밀양·울산">
+          <option value="화악산 (1,468m) - 경기 가평·강원 춘천">
+          <option value="구봉산 (1,002m) - 전북 진안">
+          <option value="백암산 (741m) - 전남 장성·전북 순창">
+        </datalist>
+      </div>
+      <div class="form-group">
+        <label>코스</label>
+        <input type="text" id="f-course" placeholder="예: 백담사 → 대청봉" />
+      </div>
+      <div class="form-group">
+        <label>거리 (km)</label>
+        <input type="number" id="f-distance" placeholder="0.0" step="0.1" min="0" />
+      </div>
+      <div class="form-group">
+        <label>소요 시간</label>
+        <div style="display:flex;gap:8px;align-items:center;">
+          <input type="number" id="f-time-h" placeholder="0" min="0" max="99" style="width:60px;text-align:center;" />
+          <span style="color:#555;font-size:0.9rem;white-space:nowrap;">시간</span>
+          <input type="number" id="f-time-m" placeholder="0" min="0" max="59" style="width:60px;text-align:center;" />
+          <span style="color:#555;font-size:0.9rem;white-space:nowrap;">분</span>
+        </div>
+      </div>
+      <div class="form-group">
+        <label>높이 (m)</label>
+        <input type="number" id="f-height" placeholder="예: 1708" min="0" />
+      </div>
+      <div class="form-group full-width">
+        <label>정상석 인증 사진</label>
+        <div class="photo-upload-area" id="upload-area">
+          <input type="file" id="f-photo" accept="image/*" multiple onchange="previewPhotos(event)" />
+          <div class="upload-icon">📷</div>
+          <p>클릭하거나 사진을 끌어다 놓으세요 (여러 장 가능)</p>
+        </div>
+        <div id="photo-preview"></div>
+      </div>
+    </div>
+    <div class="btn-row">
+      <button class="btn-reset" onclick="resetForm()">초기화</button>
+      <button class="btn-primary" onclick="addRecord()">기록 추가</button>
+    </div>
+  </div>
+
+  <!-- 목록 -->
+  <div class="card">
+    <div class="table-header">
+      <h2>📋 인증 목록</h2>
+      <button class="btn-excel" onclick="exportExcel()">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14,2 14,8 20,8"/><line x1="8" y1="12" x2="16" y2="12"/><line x1="8" y1="16" x2="16" y2="16"/></svg>
+        엑셀 다운로드
+      </button>
+    </div>
+    <div class="table-wrapper">
+      <table id="record-table">
+        <thead>
+          <tr>
+            <th>번호</th>
+            <th>일자</th>
+            <th>산 이름</th>
+            <th>높이(m)</th>
+            <th>코스</th>
+            <th>거리(km)</th>
+            <th>소요 시간</th>
+            <th>인증 사진</th>
+            <th>삭제</th>
+          </tr>
+        </thead>
+        <tbody id="record-body">
+          <tr><td colspan="9" class="empty-msg">아직 기록이 없습니다. 첫 번째 산을 등록해보세요! 🏔️</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- 라이트박스 -->
+  <div class="lightbox" id="lightbox" onclick="closeLightbox()">
+    <span class="lightbox-close">&times;</span>
+    <img id="lightbox-img" src="" alt="인증 사진" />
+  </div>
+
+  <script>
+    let records = JSON.parse(localStorage.getItem('mountain_records') || '[]');
+    let editingPhotos = [];
+
+    // 오늘 날짜 기본값
+    document.getElementById('f-date').value = new Date().toISOString().slice(0, 10);
+
+    function previewPhotos(event) {
+      const files = Array.from(event.target.files);
+      editingPhotos = [];
+      const preview = document.getElementById('photo-preview');
+      preview.innerHTML = '';
+
+      files.forEach(file => {
+        const reader = new FileReader();
+        reader.onload = e => {
+          editingPhotos.push(e.target.result);
+          const img = document.createElement('img');
+          img.src = e.target.result;
+          preview.appendChild(img);
+        };
+        reader.readAsDataURL(file);
+      });
+    }
+
+    function addRecord() {
+      const date = document.getElementById('f-date').value;
+      const mountain = document.getElementById('f-mountain').value.trim();
+      if (!date || !mountain) {
+        alert('일자와 산 이름은 필수 입력 항목입니다.');
+        return;
+      }
+
+      const record = {
+        id: Date.now(),
+        date,
+        mountain,
+        height: document.getElementById('f-height').value || '',
+        course: document.getElementById('f-course').value.trim(),
+        distance: document.getElementById('f-distance').value || '',
+        timeH: parseInt(document.getElementById('f-time-h').value) || 0,
+        timeM: parseInt(document.getElementById('f-time-m').value) || 0,
+        photos: [...editingPhotos],
+      };
+
+      records.push(record);
+      saveAndRender();
+      resetForm();
+    }
+
+    function deleteRecord(id) {
+      if (!confirm('이 기록을 삭제하시겠습니까?')) return;
+      records = records.filter(r => r.id !== id);
+      saveAndRender();
+    }
+
+    function resetForm() {
+      document.getElementById('f-date').value = new Date().toISOString().slice(0, 10);
+      document.getElementById('f-mountain').value = '';
+      document.getElementById('f-height').value = '';
+      document.getElementById('f-course').value = '';
+      document.getElementById('f-distance').value = '';
+      document.getElementById('f-time-h').value = '';
+      document.getElementById('f-time-m').value = '';
+      document.getElementById('f-photo').value = '';
+      document.getElementById('photo-preview').innerHTML = '';
+      editingPhotos = [];
+    }
+
+    function saveAndRender() {
+      localStorage.setItem('mountain_records', JSON.stringify(records));
+      renderTable();
+      updateStats();
+      renderMap();
+    }
+
+    function renderTable() {
+      const tbody = document.getElementById('record-body');
+      if (records.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="9" class="empty-msg">아직 기록이 없습니다. 첫 번째 산을 등록해보세요! 🏔️</td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = records.map((r, i) => `
+        <tr>
+          <td><span class="badge">${i + 1}</span></td>
+          <td>${r.date}</td>
+          <td><strong>${r.mountain}</strong></td>
+          <td>${r.height ? r.height + ' m' : '-'}</td>
+          <td style="max-width:160px;overflow:hidden;text-overflow:ellipsis;">${r.course || '-'}</td>
+          <td>${r.distance ? r.distance + ' km' : '-'}</td>
+          <td>${(r.timeH || r.timeM) ? `${r.timeH || 0}시간 ${r.timeM || 0}분` : (r.time || '-')}</td>
+          <td class="td-photo">
+            ${r.photos && r.photos.length > 0
+              ? r.photos.map(p => `<img src="${p}" onclick="openLightbox('${p}')" title="클릭하면 크게 봅니다" />`).join('')
+              : '<span class="no-photo">없음</span>'}
+          </td>
+          <td><button class="btn-delete" onclick="deleteRecord(${r.id})">삭제</button></td>
+        </tr>
+      `).join('');
+    }
+
+    function updateStats() {
+      const count = records.length;
+      const totalDist = records.reduce((s, r) => s + (parseFloat(r.distance) || 0), 0);
+
+      let totalMins = 0;
+      records.forEach(r => {
+        if (r.timeH !== undefined || r.timeM !== undefined) {
+          totalMins += (r.timeH || 0) * 60 + (r.timeM || 0);
+        } else {
+          const t = r.time || '';
+          const h = parseFloat((t.match(/(\d+(?:\.\d+)?)\s*시간/) || [])[1] || 0);
+          const m = parseFloat((t.match(/(\d+)\s*분/) || [])[1] || 0);
+          totalMins += h * 60 + m;
+        }
+      });
+
+      document.getElementById('stat-count').textContent = count;
+      document.getElementById('stat-remaining').textContent = Math.max(0, 100 - count);
+      document.getElementById('stat-distance').textContent = totalDist.toFixed(1);
+      document.getElementById('stat-time').textContent = (totalMins / 60).toFixed(1);
+    }
+
+    function openLightbox(src) {
+      document.getElementById('lightbox-img').src = src;
+      document.getElementById('lightbox').classList.add('active');
+    }
+
+    function closeLightbox() {
+      document.getElementById('lightbox').classList.remove('active');
+    }
+
+    function exportExcel() {
+      if (records.length === 0) {
+        alert('내보낼 기록이 없습니다.');
+        return;
+      }
+
+      const data = [
+        ['번호', '일자', '산 이름', '높이(m)', '코스', '거리(km)', '소요 시간', '인증사진 수']
+      ];
+
+      records.forEach((r, i) => {
+        data.push([
+          i + 1,
+          r.date,
+          r.mountain,
+          r.height || '',
+          r.course || '',
+          r.distance || '',
+          (r.timeH !== undefined || r.timeM !== undefined)
+            ? `${r.timeH || 0}시간 ${r.timeM || 0}분`
+            : (r.time || ''),
+          (r.photos && r.photos.length) || 0,
+        ]);
+      });
+
+      const wb = XLSX.utils.book_new();
+      const ws = XLSX.utils.aoa_to_sheet(data);
+
+      // 컬럼 너비
+      ws['!cols'] = [
+        { wch: 6 }, { wch: 12 }, { wch: 14 }, { wch: 8 },
+        { wch: 30 }, { wch: 10 }, { wch: 14 }, { wch: 10 }
+      ];
+
+      XLSX.utils.book_append_sheet(wb, ws, '100대명산인증');
+      XLSX.writeFile(wb, `100대명산인증_${new Date().toISOString().slice(0,10)}.xlsx`);
+    }
+
+    // ── 지도 ──────────────────────────────────────────
+    const MOUNTAINS = [
+      { name: '가리산',       lat: 37.8167, lng: 127.8167 },
+      { name: '가리왕산',     lat: 37.4583, lng: 128.5667 },
+      { name: '가야산',       lat: 35.8333, lng: 128.1167 },
+      { name: '가지산',       lat: 35.6167, lng: 129.0000 },
+      { name: '감악산',       lat: 37.9833, lng: 126.9167 },
+      { name: '강천산',       lat: 35.3667, lng: 127.0167 },
+      { name: '계룡산',       lat: 36.3667, lng: 127.2000 },
+      { name: '계방산',       lat: 37.6167, lng: 128.4500 },
+      { name: '공작산',       lat: 37.7500, lng: 127.9167 },
+      { name: '관악산',       lat: 37.4333, lng: 126.9667 },
+      { name: '구병산',       lat: 36.4667, lng: 127.7167 },
+      { name: '금산',         lat: 34.8500, lng: 127.9167 },
+      { name: '금수산',       lat: 37.0000, lng: 128.3500 },
+      { name: '금오산',       lat: 36.1333, lng: 128.3000 },
+      { name: '금정산',       lat: 35.2500, lng: 129.0500 },
+      { name: '기백산',       lat: 35.6667, lng: 127.8000 },
+      { name: '내연산',       lat: 36.1333, lng: 129.2167 },
+      { name: '내장산',       lat: 35.4667, lng: 126.9000 },
+      { name: '노고단',       lat: 35.3333, lng: 127.5167 },
+      { name: '대둔산',       lat: 36.0833, lng: 127.3000 },
+      { name: '대야산',       lat: 36.6000, lng: 128.0000 },
+      { name: '덕숭산',       lat: 36.7000, lng: 126.6167 },
+      { name: '덕유산',       lat: 35.8500, lng: 127.7333 },
+      { name: '덕항산',       lat: 37.2167, lng: 128.9000 },
+      { name: '도봉산',       lat: 37.7000, lng: 127.0167 },
+      { name: '도락산',       lat: 36.9167, lng: 128.3500 },
+      { name: '두륜산',       lat: 34.5167, lng: 126.6167 },
+      { name: '두타산',       lat: 37.3000, lng: 129.0000 },
+      { name: '마니산',       lat: 37.6333, lng: 126.4167 },
+      { name: '마이산',       lat: 35.7667, lng: 127.4500 },
+      { name: '명성산',       lat: 38.1000, lng: 127.3500 },
+      { name: '모악산',       lat: 35.7000, lng: 127.0833 },
+      { name: '무등산',       lat: 35.1333, lng: 126.9833 },
+      { name: '무학산',       lat: 35.2333, lng: 128.5500 },
+      { name: '미륵산',       lat: 34.8167, lng: 128.4000 },
+      { name: '민주지산',     lat: 36.1667, lng: 127.8833 },
+      { name: '방태산',       lat: 38.0667, lng: 128.3000 },
+      { name: '백덕산',       lat: 37.2667, lng: 128.4000 },
+      { name: '백운산',       lat: 35.1500, lng: 127.6167 },
+      { name: '백운산',       lat: 37.9167, lng: 127.4667 },
+      { name: '변산',         lat: 35.6500, lng: 126.5500 },
+      { name: '북한산',       lat: 37.6667, lng: 126.9833 },
+      { name: '비슬산',       lat: 35.7000, lng: 128.5000 },
+      { name: '사량도지리산', lat: 34.8333, lng: 128.2000 },
+      { name: '삼악산',       lat: 37.8833, lng: 127.6167 },
+      { name: '서대산',       lat: 36.1667, lng: 127.5000 },
+      { name: '선운산',       lat: 35.4833, lng: 126.5000 },
+      { name: '설악산',       lat: 38.1167, lng: 128.4667 },
+      { name: '소백산',       lat: 36.9667, lng: 128.4833 },
+      { name: '소요산',       lat: 37.9333, lng: 127.0500 },
+      { name: '속리산',       lat: 36.5333, lng: 127.8667 },
+      { name: '수락산',       lat: 37.7000, lng: 127.1167 },
+      { name: '신불산',       lat: 35.5167, lng: 129.0667 },
+      { name: '연화산',       lat: 34.9667, lng: 128.0833 },
+      { name: '오대산',       lat: 37.7833, lng: 128.5667 },
+      { name: '용문산',       lat: 37.5167, lng: 127.5833 },
+      { name: '운문산',       lat: 35.6500, lng: 128.9167 },
+      { name: '운악산',       lat: 37.8833, lng: 127.3000 },
+      { name: '월악산',       lat: 36.9333, lng: 128.1000 },
+      { name: '월출산',       lat: 34.7500, lng: 126.7000 },
+      { name: '유명산',       lat: 37.6500, lng: 127.5000 },
+      { name: '응봉산',       lat: 37.0000, lng: 129.1167 },
+      { name: '일월산',       lat: 36.7667, lng: 129.1500 },
+      { name: '장안산',       lat: 35.6667, lng: 127.5500 },
+      { name: '재약산',       lat: 35.5167, lng: 128.9667 },
+      { name: '적상산',       lat: 36.0000, lng: 127.6667 },
+      { name: '지리산',       lat: 35.3333, lng: 127.7333 },
+      { name: '천관산',       lat: 34.6667, lng: 126.9000 },
+      { name: '천마산',       lat: 37.6000, lng: 127.3167 },
+      { name: '천성산',       lat: 35.3667, lng: 129.0500 },
+      { name: '청계산',       lat: 37.4000, lng: 127.0500 },
+      { name: '청량산',       lat: 36.8500, lng: 128.9167 },
+      { name: '치악산',       lat: 37.3667, lng: 128.0833 },
+      { name: '태백산',       lat: 37.1000, lng: 128.9167 },
+      { name: '팔공산',       lat: 35.9833, lng: 128.7167 },
+      { name: '팔봉산',       lat: 37.8333, lng: 127.9833 },
+      { name: '한라산',       lat: 33.3583, lng: 126.5333 },
+      { name: '황악산',       lat: 36.1333, lng: 127.9167 },
+      { name: '황장산',       lat: 36.7833, lng: 128.1833 },
+      { name: '희양산',       lat: 36.6833, lng: 128.0167 },
+      { name: '조령산',       lat: 36.7000, lng: 128.0000 },
+      { name: '주왕산',       lat: 36.4000, lng: 129.1667 },
+      { name: '주흘산',       lat: 36.7500, lng: 128.1167 },
+      { name: '칠갑산',       lat: 36.4167, lng: 126.7833 },
+      { name: '화왕산',       lat: 35.5333, lng: 128.5000 },
+      { name: '오봉산',       lat: 38.0167, lng: 127.6833 },
+      { name: '용화산',       lat: 37.9167, lng: 127.6167 },
+      { name: '태화산',       lat: 37.1333, lng: 128.5000 },
+      { name: '청옥산',       lat: 37.3333, lng: 129.0333 },
+      { name: '함백산',       lat: 37.1667, lng: 128.8833 },
+      { name: '조계산',       lat: 35.0833, lng: 127.3167 },
+      { name: '팔영산',       lat: 34.6167, lng: 127.4333 },
+      { name: '유달산',       lat: 34.8000, lng: 126.4000 },
+      { name: '광덕산',       lat: 38.0333, lng: 127.5333 },
+      { name: '삼봉산',       lat: 35.6333, lng: 127.6500 },
+      { name: '선달산',       lat: 37.0833, lng: 128.7500 },
+      { name: '천황산',       lat: 35.5333, lng: 128.9833 },
+      { name: '화악산',       lat: 37.9667, lng: 127.5500 },
+      { name: '구봉산',       lat: 35.8333, lng: 127.4833 },
+      { name: '백암산',       lat: 35.4000, lng: 126.9167 },
+    ];
+
+    let leafletMap = null;
+    let mapMarkers = [];
+
+    function initMap() {
+      const koreaBounds = L.latLngBounds(
+        L.latLng(33.0, 124.5),   // 남서
+        L.latLng(38.9, 130.9)    // 북동
+      );
+
+      leafletMap = L.map('mountain-map', {
+        scrollWheelZoom: true,
+        minZoom: 6,
+        maxZoom: 14,
+        maxBounds: koreaBounds,
+        maxBoundsViscosity: 1.0,
+      }).setView([36.3, 127.8], 7);
+
+      // 깔끔한 밝은 타일 (CartoDB Positron)
+      L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
+        attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> © <a href="https://carto.com/">CARTO</a>',
+        subdomains: 'abcd',
+        maxZoom: 14
+      }).addTo(leafletMap);
+
+      renderMap();
+    }
+
+    function completedSet() {
+      const s = new Set();
+      records.forEach(r => {
+        const v = r.mountain;
+        // 단순 이름만 쓴 경우, 혹은 datalist 전체 값인 경우 모두 처리
+        MOUNTAINS.forEach(m => {
+          if (v === m.name || v.startsWith(m.name + ' ') || v.startsWith(m.name + '(')) {
+            s.add(m.name + '_' + m.lat);
+          }
+        });
+      });
+      return s;
+    }
+
+    function renderMap() {
+      if (!leafletMap) return;
+      mapMarkers.forEach(mk => leafletMap.removeLayer(mk));
+      mapMarkers = [];
+
+      const done = completedSet();
+
+      MOUNTAINS.forEach(m => {
+        const key = m.name + '_' + m.lat;
+        const finished = done.has(key);
+        const cls = finished ? 'done' : 'todo';
+
+        const icon = L.divIcon({
+          className: '',
+          html: `<div class="mt-marker ${cls}">
+                   <div class="mt-dot"></div>
+                   <div class="mt-label">${m.name}</div>
+                 </div>`,
+          iconSize: [0, 0],
+          iconAnchor: [0, 0],
+        });
+
+        const mk = L.marker([m.lat, m.lng], { icon })
+          .addTo(leafletMap)
+          .bindPopup(`<b>${m.name}</b><br>${finished ? '✅ 인증 완료' : '⬜ 미인증'}`);
+        mapMarkers.push(mk);
+      });
+    }
+
+    // 초기 렌더
+    renderTable();
+    updateStats();
+    initMap();
+  </script>
+</body>
+</html>
